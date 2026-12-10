@@ -253,29 +253,43 @@ private struct IncidentRow: View {
         } label: {
             ServiceRowLabel(row: row, showScope: showScope)
         }
-        .disclosureGroupStyle(ServiceDisclosureStyle())
+        .disclosureGroupStyle(ServiceDisclosureStyle {
+            if row.kind == .active {
+                ServiceNotificationButton(row: row)
+            }
+        })
     }
 }
 
-private struct ServiceDisclosureStyle: DisclosureGroupStyle {
+private struct ServiceDisclosureStyle<Accessory: View>: DisclosureGroupStyle {
+    let accessory: Accessory
+
+    init(@ViewBuilder accessory: () -> Accessory = { EmptyView() }) {
+        self.accessory = accessory()
+    }
+
     func makeBody(configuration: Configuration) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Button {
-                configuration.isExpanded.toggle()
-            } label: {
-                HStack(spacing: 8) {
-                    configuration.label
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Image(systemName: configuration.isExpanded ? "chevron.down" : "chevron.right")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .accessibilityHidden(true)
+            HStack(spacing: 12) {
+                Button {
+                    configuration.isExpanded.toggle()
+                } label: {
+                    HStack(spacing: 8) {
+                        configuration.label
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Image(systemName: configuration.isExpanded ? "chevron.down" : "chevron.right")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                    }
+                    .padding(.vertical, 10)
+                    .contentShape(.rect)
                 }
-                .padding(.vertical, 10)
-                .contentShape(.rect)
+                .buttonStyle(ServiceRowButtonStyle())
+                .accessibilityValue(Text(configuration.isExpanded ? "Expanded" : "Collapsed", bundle: .statusUI))
+
+                accessory
             }
-            .buttonStyle(ServiceRowButtonStyle())
-            .accessibilityValue(Text(configuration.isExpanded ? "Expanded" : "Collapsed", bundle: .statusUI))
 
             if configuration.isExpanded {
                 configuration.content
@@ -358,9 +372,6 @@ private struct IncidentDetails: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
             }
-            if row.kind == .active {
-                ServiceNotificationButton(serviceID: row.item.id, scope: row.scope)
-            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -368,21 +379,22 @@ private struct IncidentDetails: View {
 
 private struct ServiceNotificationButton: View {
     @Environment(NotificationManager.self) private var notificationManager
-    let serviceID: String
-    let scope: ServiceScope
+    let row: ServiceOverview.Row
 
     var body: some View {
-        let enabled = notificationManager.hasNotificationsEnabled(for: serviceID, in: scope)
+        let enabled = notificationManager.hasNotificationsEnabled(for: row.item.id, in: row.scope)
         Button {
-            notificationManager.toggleNotificationsEnabled(for: serviceID, in: scope)
+            notificationManager.toggleNotificationsEnabled(for: row.item.id, in: row.scope)
         } label: {
             Label {
-                Text(enabled ? "Notification on" : "Notify when restored", bundle: .statusUI)
+                Text("Notify when \(row.item.title) is restored", bundle: .statusUI)
             } icon: {
                 Image(systemName: enabled ? "bell.badge.fill" : "bell")
             }
         }
+        .labelStyle(.iconOnly)
         .buttonStyle(.glass)
+        .buttonBorderShape(.circle)
         .controlSize(.small)
         .accessibilityValue(Text(enabled ? "On" : "Off", bundle: .statusUI))
         .help(Text(enabled ? "Stop notifying when this service is restored" : "Notify when this service is restored", bundle: .statusUI))
